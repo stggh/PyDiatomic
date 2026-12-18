@@ -146,10 +146,8 @@ def fmat(j, RI, WI,  mx):
         f[mx] = np.linalg.inv(WI[mx])[j]
     else:
         # (R_m - R^-1_m+1).f(R) = 0
-        U, s, Vh = np.linalg.svd(np.linalg.inv(RI[mx-1])-RI[mx])
-
-        U = U.T  # yields correct wavefunction phase, subject to mx
-        f[mx] = U[1] if U[1, 0] < 0 else U[-1]
+        V, s, U = np.linalg.svd(np.linalg.inv(RI[mx]) - RI[mx+1])
+        f[mx] = U[-1]  # arbitrary solution column appears to improve wf
 
     for i in range(mx-1, -1, -1):
         f[i] = f[i+1] @ RI[i]
@@ -396,6 +394,7 @@ def solveCSE(Cse, en, mx=None, bounds=None):
             out = least_squares(eigen, (en,), method='trf', bounds=bounds, 
                                 args=(rot, mx, V, R, μ, AM))
         en = float(out.x[0])
+        # Cse.out = out
 
     # solve CSE according to Johnson renormalized Numerov method
     WI = WImat(en, rot, V, R, μ, AM)
@@ -418,13 +417,14 @@ def solveCSE(Cse, en, mx=None, bounds=None):
         wf = normalize(wf, R)
     else:
         K, AI, B = amplitude(wf, R, edash, μ)   # shape = nopen x nopen
-        # Cse.wf = wf
-        # Cse.AI = AI
-        # Cse.B = B
-        # Cse.K = K
+        Cse.AI = AI
+        Cse.B = B
+        Cse.K = K
+        Cse.edash = edash
 
         # K = BA-1 = U tan xi UT
-        eig, U = np.linalg.eigh(K)  # K - real, symmetric
+        eig, U = np.linalg.eig(K)
+        Cse.U = U
         Cse.eig = eig
 
         # form A^-1 U cos xi exp(i xi) UT
@@ -438,6 +438,7 @@ def solveCSE(Cse, en, mx=None, bounds=None):
 
         UcosxiexpxiUT = U @ cosxiexpxiUT
         Norm = AI @ UcosxiexpxiUT    # == (cu, su) complex
+        Cse.Norm = Norm
 
         # complex wavefunction array  oo x n x nopen
         wf = wf @ Norm
